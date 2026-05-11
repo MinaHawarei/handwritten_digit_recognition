@@ -1,0 +1,48 @@
+
+5. Results
+
+This section presents a comparative evaluation of a Baseline Convolutional Neural Network (CNN) and a more Complex CNN architecture on the handwritten digit classification task. 
+All results are reported on the held‑out test set.
+
+5.1 Classification Performance
+
+The Baseline CNN achieved an overall accuracy of 0.9952, with a macro‑averaged precision of 0.9952, recall of 0.9952, 
+and F1‑score of 0.9952. These results demonstrate strong baseline performance and confirm the suitability of CNN‑based approaches for digit recognition.
+
+The Complex CNN further improved performance across all classification metrics. It achieved an accuracy of 0.9969, precision of 0.9969, recall of 0.9969,
+and an F1‑score of 0.9969. Additionally, the Complex CNN achieved a one‑versus‑rest ROC‑AUC score of 1.0000, 
+indicating strong class separability and confident probabilistic predictions.
+
+Overall, the Complex CNN consistently outperformed the Baseline CNN in terms of classification accuracy and balanced performance.
+
+5.2 Training Time Analysis
+
+Training time measurements show that the Baseline CNN required 5.77 minutes to train, 
+while the Complex CNN required 30.51 minutes. 
+The increased training time of the Complex CNN is expected due to its deeper architecture and larger number of trainable parameters.
+This additional computational cost resulted in improved learning capacity and higher test‑set performance.
+
+5.3 Inference Speed
+
+Inference efficiency was evaluated by measuring prediction time per test sample.
+The Baseline CNN achieved an inference speed of 0.000056 seconds per sample.
+The Complex CNN achieved an inference speed of 0.000110 seconds per sample.
+
+Although the Complex CNN is slightly slower during inference, its prediction time remains sufficiently low for practical deployment and is significantly faster than kernel‑based classifiers.
+
+5.4 Error Analysis
+
+Confusion matrix analysis revealed strong diagonal dominance for both architectures, indicating high per‑class accuracy.
+The Complex CNN demonstrated reduced confusion among visually similar digit classes,
+suggesting more effective feature extraction at deeper convolutional layers.
+
+Visual inspection of misclassified samples showed that remaining errors were primarily caused by ambiguous or poorly written digits,
+rather than systematic model weaknesses.
+
+5.5 Summary
+
+The Baseline CNN provides a strong and computationally efficient reference model.
+However, the Complex CNN achieves superior classification accuracy, improved generalization, and better class discrimination,
+at the cost of increased training time.
+Given its strong predictive performance and acceptable inference speed,
+the Complex CNN represents the most effective model for the handwritten digit classification task.

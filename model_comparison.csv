@@ -1,0 +1,3 @@
+Model,Accuracy,Precision (macro),Recall (macro),F1-score (macro),ROC-AUC
+CNN,0.9967,0.9967,0.9967,0.9967,
+SVM + PCA,0.9967,0.9967,0.9967,0.9967,0.9997

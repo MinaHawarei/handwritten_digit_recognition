@@ -1,0 +1,621 @@
+--- Cell 3 (CNN_BASELINE_DIR) ---
+# ===============================
+# Directory structure
+# ===============================
+RAW_DATA_PATH     = os.path.join(PROJECT_FOLDER, "raw_data")
+PREPROC_PATH      = os.path.join(PROJECT_FOLDER, "preprocessed")
+SVM_MODEL_DIR     = os.path.join(PROJECT_FOLDER, "svm_models")
+SVM_CACHE_PATH    = os.path.join(PROJECT_FOLDER, "svm_cache")
+CNN_DATA_PATH     = os.path.join(PROJECT_FOLDER, "cnn_inputs")
+CNN_BASELINE_DIR  = os.path.join(PROJECT_FOLDER, "cnn_baseline")
+CNN_COMPLEX_DIR   = os.path.join(PROJECT_FOLDER, "cnn_complex")
+METRICS_DIR       = os.path.join(PROJECT_FOLDER, "metrics")
+FINAL_MODEL_PATH  = os.path.join(PROJECT_FOLDER, "final_model")
+CONFIG_PATH       = os.path.join(PROJECT_FOLDER, "configs")
+
+for path in [
+    RAW_DATA_PATH,
+    PREPROC_PATH,
+    SVM_MODEL_DIR,
+    SVM_CACHE_PATH,
+    CNN_DATA_PATH,
+    CNN_BASELINE_DIR,
+    CNN_COMPLEX_DIR,
+    METRICS_DIR,
+    FINAL_MODEL_PATH,
+    CONFIG_PATH,
+]:
+    os.makedirs(path, exist_ok=True)
+
+# ── Derived paths ──────────────────────────────────────────
+# SVM
+BASELINE_SVM_PATH  = os.path.join(SVM_MODEL_DIR,  "svm_baseline.pkl")
+SVM_PCA_MODEL_PATH = os.path.join(SVM_MODEL_DIR,  "svm_pca.pkl")
+PCA_PATH           = os.path.join(SVM_MODEL_DIR,  "pca.pkl")
+SVM_METRICS_PATH   = os.path.join(METRICS_DIR,    "svm_metrics.json")
+PRED_PATH          = os.path.join(SVM_CACHE_PATH, "y_pred_baseline.npy")
+SCORES_PATH        = os.path.join(SVM_CACHE_PATH, "y_scores_baseline.npy")
+
+# CNN Baseline
+CNN_BASELINE_MODEL_PATH = os.path.join(CNN_BASELINE_DIR, "cnn_baseline_final.keras")
+CNN_METRICS_PATH        = os.path.join(METRICS_DIR,      "cnn_baseline_metrics.json")
+
+# CNN Complex
+MODEL_PATH      = os.path.join(CNN_COMPLEX_DIR, "cnn_complex_best.keras")
+CHECKPOINT_PATH = os.path.join(CNN_COMPLEX_DIR, "checkpoint_epoch_{epoch:02d}.keras")
+HISTORY_PATH    = os.path.join(CNN_COMPLEX_DIR, "cnn_history.json")
+CNN_COMPLEX_METRICS_PATH = os.path.join(METRICS_DIR, "cnn_metrics.json")
+
+# Metrics
+METRICS_FILE = SVM_METRICS_PATH   # alias used in comparison cells
+
+print("Folder structure ready")
+print(f"  raw_data     → {RAW_DATA_PATH}")
+print(f"  svm_models   → {SVM_MODEL_DIR}")
+print(f"  svm_cache    → {SVM_CACHE_PATH}")
+print(f"  cnn_inputs   → {CNN_DATA_PATH}")
+print(f"  cnn_baseline → {CNN_BASELINE_DIR}")
+print(f"  cnn_complex  → {CNN_COMPLEX_DIR}")
+print(f"  metrics      → {METRICS_DIR}")
+
+----------------------------------------
+--- Cell 55 (CNN_BASELINE_DIR) ---
+# ===============================
+# CNN Baseline (Local Training)
+# ===============================
+
+
+# ===============================
+# Define + train baseline CNN
+# ===============================
+
+from tensorflow.keras.models import Sequential
+from tensorflow.keras.layers import Conv2D, MaxPooling2D, Flatten, Dense, Dropout
+
+cnn_baseline = Sequential([
+    Conv2D(32, (3,3), activation="relu", input_shape=(28,28,1)),
+    MaxPooling2D((2,2)),
+    Conv2D(64, (3,3), activation="relu"),
+    MaxPooling2D((2,2)),
+    Flatten(),
+    Dense(128, activation="relu"),
+    Dropout(0.5),
+    Dense(10, activation="softmax")
+])
+cnn_baseline.summary()
+
+# Compile model==============================
+cnn_baseline.compile(
+    optimizer="adam",
+    loss="categorical_crossentropy",
+    metrics=["accuracy"]
+)
+
+
+    CNN_BASELINE_DIR, "cnn_baseline_final.keras"
+)
+----------------------------------------
+--- Cell 61 (training_time_seconds) ---
+# ===============================
+# Incremental Save: Baseline CNN Metrics (FINAL & SAFE)
+# ===============================
+import os
+import json
+
+# -------------------------------
+# Paths
+# -------------------------------
+
+existing_metrics = {}
+
+if os.path.exists(CNN_METRICS_PATH):
+    with open(CNN_METRICS_PATH, "r") as f:
+        existing_metrics = json.load(f)
+
+# Use saved training time if current run didn't train
+resolved_train_time = (
+    globals().get("cnn_baseline_train_time")             # من التدريب الحالي (لو موجود)
+    or existing_metrics.get("training_time_seconds")     # من الـ JSON القديم
+)
+# -------------------------------
+# Build metrics dictionary
+# (assumes evaluation already ran)
+# -------------------------------
+cnn_baseline_metrics = {
+    "accuracy": float(cnn_base_accuracy),
+    "precision_macro": float(cnn_base_precision),
+    "recall_macro": float(cnn_base_recall),
+    "f1_macro": float(cnn_base_f1),
+    "roc_auc_ovr": float(roc_auc_cnn_base),
+    "inference_speed_s_per_sample": float(cnn_base_inference_speed),
+    "training_time_seconds": float(resolved_train_time) if resolved_train_time is not None else None
+}
+
+# -------------------------------
+# Save metrics safely
+# -------------------------------
+with open(CNN_METRICS_PATH, "w") as f:
+    json.dump(cnn_baseline_metrics, f, indent=4)
+
+print("Baseline CNN metrics saved successfully")
+print(cnn_baseline_metrics)
+
+----------------------------------------
+--- Cell 87 (training_time_seconds) ---
+# ===============================
+# Incremental Save: Complex CNN Metrics (FINAL & UPGRADED)
+# ===============================
+import json
+import os
+from sklearn.metrics import confusion_matrix
+
+# ------------------------------------------------
+# Paths
+# ------------------------------------------------
+
+    METRICS_DIR, "cnn_metrics.json"
+)
+
+# ------------------------------------------------
+# Per-class accuracy (from evaluation results)
+# ------------------------------------------------
+cm = confusion_matrix(y_true_classes, y_pred_classes)
+per_class_accuracy = (cm.diagonal() / cm.sum(axis=1)).tolist()
+
+# ------------------------------------------------
+# Build metrics dictionary
+# ------------------------------------------------
+cnn_complex_metrics = {
+    # performance metrics
+    "accuracy": float(cnn_accuracy),
+    "precision_macro": float(cnn_precision),
+    "recall_macro": float(cnn_recall),
+    "f1_macro": float(cnn_f1),
+    "roc_auc_ovr": float(cnn_roc_auc),
+
+    # efficiency metrics
+    "training_time_seconds": (
+        float(cnn_train_time)
+        if cnn_train_time is not None
+        else None
+    ),
+    "inference_speed_s_per_sample": float(cnn_inference_speed),
+
+    #  added from Block 2 (useful insight)
+    "per_class_accuracy": per_class_accuracy,
+
+    # model context
+    "num_features": int(X_test_cnn.shape[1])
+}
+
+# ------------------------------------------------
+# Save to disk (single source of truth)
+# ------------------------------------------------
+with open(CNN_COMPLEX_METRICS_PATH, "w") as f:
+    json.dump(cnn_complex_metrics, f, indent=4)
+
+# ------------------------------------------------
+# Confirmation prints
+# ------------------------------------------------
+print("Complex CNN metrics saved successfully")
+print(cnn_complex_metrics)
+
+if cnn_train_time is not None:
+    print(
+        "Training time:",
+        round(cnn_train_time / 60, 2),
+        "minutes"
+    )
+else:
+    print("Training time: N/A (model loaded)")
+----------------------------------------
+--- Cell 99 (training_time_seconds) ---
+import json
+import os
+import pandas as pd
+
+
+with open(CNN_METRICS_PATH, "r") as f:
+    cnn_baseline_metrics = json.load(f)
+
+with open(CNN_COMPLEX_METRICS_PATH, "r") as f:
+    cnn_complex_metrics = json.load(f)
+# Build comparison table
+comparison_df = pd.DataFrame([
+    {
+        "Model": "Baseline CNN",
+        "Accuracy": cnn_baseline_metrics["accuracy"],
+        "Precision (macro)": cnn_baseline_metrics["precision_macro"],
+        "Recall (macro)": cnn_baseline_metrics["recall_macro"],
+        "F1-score (macro)": cnn_baseline_metrics["f1_macro"],
+        "ROC-AUC (OvR)": cnn_baseline_metrics["roc_auc_ovr"],
+        #"Training Time (s)": cnn_baseline_metrics["training_time_seconds"],
+        "Inference Speed (s/sample)": cnn_baseline_metrics["inference_speed_s_per_sample"],
+       # "Num Features": cnn_baseline_metrics["num_features"]
+    },
+    {
+        "Model": "Complex CNN",
+        "Accuracy": cnn_complex_metrics["accuracy"],
+        "Precision (macro)": cnn_complex_metrics["precision_macro"],
+        "Recall (macro)": cnn_complex_metrics["recall_macro"],
+        "F1-score (macro)": cnn_complex_metrics["f1_macro"],
+        "ROC-AUC (OvR)": cnn_complex_metrics["roc_auc_ovr"],
+        #"Training Time (s)": cnn_complex_metrics["training_time_seconds"],
+        "Inference Speed (s/sample)": cnn_complex_metrics["inference_speed_s_per_sample"],
+        #"Num Features": cnn_complex_metrics["num_features"]
+    }
+])
+
+comparison_df = comparison_df.round(5)
+print("CNN Models Comparison")
+display(comparison_df)
+----------------------------------------
+--- Cell 102 (training_time_seconds) ---
+print("Interpretation Summary\n")
+
+print(
+    f"- Accuracy improved from "
+    f"{cnn_baseline_metrics['accuracy']:.4f} "
+    f"to {cnn_complex_metrics['accuracy']:.4f}."
+)
+
+print(
+    f"- Macro F1-score changed from "
+    f"{cnn_baseline_metrics['f1_macro']:.4f} "
+    f"to {cnn_complex_metrics['f1_macro']:.4f}, "
+    "indicating the net effect on balanced class performance."
+)
+
+if (
+    cnn_baseline_metrics["training_time_seconds"] is not None and
+    cnn_complex_metrics["training_time_seconds"] is not None
+):
+    time_ratio = (
+        cnn_complex_metrics["training_time_seconds"] /
+        cnn_baseline_metrics["training_time_seconds"]
+    )
+    print(
+        f"- Training time increased by approximately "
+        f"{time_ratio:.2f}× for the Complex CNN."
+    )
+
+speed_ratio = (
+    cnn_complex_metrics["inference_speed_s_per_sample"] /
+    cnn_baseline_metrics["inference_speed_s_per_sample"]
+)
+
+print(
+    f"- Inference is approximately {speed_ratio:.2f}× "
+    f"{'slower' if speed_ratio > 1 else 'faster'} "
+    "for the Complex CNN."
+)
+
+print(
+    "- Overall, the Complex CNN trades computational cost "
+    "for improved representational power and confidence."
+)
+----------------------------------------
+--- Cell 109 (training_time_seconds) ---
+# Load Saved Metrics
+import json
+import os
+import pandas as pd
+
+
+# Best CNN (Complex CNN)
+with open(CNN_COMPLEX_METRICS_PATH, "r") as f:
+    cnn_best = json.load(f)
+
+# Best SVM (SVM + PCA)
+with open(SVM_METRICS_PATH, "r") as f:
+    svm_metrics = json.load(f)
+
+svm_best = svm_metrics["svm_pca"]
+# Core Metrics Comparison Table
+comparison_df = pd.DataFrame([
+    {
+    "Model": "Best SVM (PCA)",
+    "Accuracy": svm_best["accuracy"],
+    "Precision (macro)": svm_best["precision_macro"],
+    "Recall (macro)": svm_best["recall_macro"],
+    "F1-score (macro)": svm_best["f1_macro"],
+    "ROC-AUC (OvR)": svm_best["roc_auc_ovr"],
+    "Training Time (s)": svm_best["training_time_seconds"],
+    "Inference Speed (s/sample)": (
+        svm_best["inference_speed_s_per_sample"]
+        if "inference_speed_s_per_sample" in svm_best
+        else "N/A"
+    ),
+    "Num Features": svm_best["num_features"]
+},
+    {
+        "Model": "Best CNN (Complex)",
+        "Accuracy": cnn_best["accuracy"],
+        "Precision (macro)": cnn_best["precision_macro"],
+        "Recall (macro)": cnn_best["recall_macro"],
+        "F1-score (macro)": cnn_best["f1_macro"],
+        "ROC-AUC (OvR)": cnn_best["roc_auc_ovr"],
+        "Training Time (s)": cnn_best["training_time_seconds"],
+        "Inference Speed (s/sample)": cnn_best.get("inference_speed_s_per_sample", "N/A"),
+        "Num Features": cnn_best["num_features"]
+    }
+])
+
+comparison_df = comparison_df.round(5)
+print("Best CNN vs Best SVM — Metrics Comparison")
+display(comparison_df)
+
+#Performance Gain Table (CNN − SVM)
+delta_df = comparison_df.copy()
+delta_df.set_index("Model", inplace=True)
+
+gain = delta_df.loc["Best CNN (Complex)"] - delta_df.loc["Best SVM (PCA)"]
+
+gain_table = pd.DataFrame({
+    "Metric": gain.index,
+    "CNN − SVM Gain": gain.values
+}).round(5)
+
+print("Performance & Cost Difference (CNN − SVM)")
+display(gain_table)
+
+# Conclusion Summary
+print("Interpretation Summary\n")
+
+print(
+    f"- Accuracy improves from {svm_best['accuracy']:.4f} "
+    f"(SVM) to {cnn_best['accuracy']:.4f} (CNN)."
+)
+
+print(
+    f"- Macro F1-score increases from {svm_best['f1_macro']:.4f} "
+    f"to {cnn_best['f1_macro']:.4f}, indicating better balanced classification."
+)
+
+if (
+    svm_best["training_time_seconds"] is not None and
+    cnn_best["training_time_seconds"] is not None
+):
+    ratio = (
+        cnn_best["training_time_seconds"] /
+        svm_best["training_time_seconds"]
+    )
+    print(
+        f"- CNN training requires approximately {ratio:.2f}× "
+        "more time than SVM."
+    )
+
+speed_ratio = (
+    cnn_best["inference_speed_s_per_sample"] /
+    svm_best["inference_speed_s_per_sample"]
+)
+
+print(
+    f"- Inference with CNN is approximately {speed_ratio:.2f}× "
+    f"{'slower' if speed_ratio > 1 else 'faster'} than SVM."
+)
+
+print(
+    "- Overall, CNN offers superior representational capacity and confidence, "
+    "while SVM remains computationally efficient and competitive."
+)
+
+# Optional: Per‑Class Accuracy Comparison
+
+if (
+    "per_class_accuracy" in svm_best and
+    "per_class_accuracy" in cnn_best
+):
+    per_class_df = pd.DataFrame({
+        "Class": range(len(svm_best["per_class_accuracy"])),
+        "Best SVM": svm_best["per_class_accuracy"],
+        "Best CNN": cnn_best["per_class_accuracy"]
+    })
+
+    per_class_df["CNN − SVM Gain"] = (
+        per_class_df["Best CNN"] - per_class_df["Best SVM"]
+    )
+
+    print("Per‑Class Accuracy Comparison")
+    display(per_class_df.round(5))
+----------------------------------------
+--- Cell 113 (training_time_seconds) ---
+# Load all saved metrics 
+import pandas as pd
+
+
+# Load SVM metrics
+with open(SVM_METRICS_PATH, "r") as f:
+    svm_metrics = json.load(f)
+
+# Load CNN metrics
+with open(CNN_METRICS_PATH, "r") as f:
+    cnn_baseline = json.load(f)
+
+with open(CNN_COMPLEX_METRICS_PATH, "r") as f:
+    cnn_complex = json.load(f)
+import os
+
+# avoids KeyErrors for missing metrics
+def get_metric(d, key, default="N/A"):
+    return d[key] if key in d and d[key] is not None else default
+
+#All‑Models Comparison Table
+comparison_df = pd.DataFrame([
+    {
+        "Model": "Baseline SVM",
+        "Accuracy": svm_metrics["svm_baseline"]["accuracy"],
+        "Precision (macro)": svm_metrics["svm_baseline"]["precision_macro"],
+        "Recall (macro)": svm_metrics["svm_baseline"]["recall_macro"],
+        "F1-score (macro)": svm_metrics["svm_baseline"]["f1_macro"],
+        "ROC-AUC (OvR)": svm_metrics["svm_baseline"].get("roc_auc_ovr", "N/A"),
+        "Training Time (s)": get_metric(svm_metrics["svm_baseline"], "training_time_seconds"),
+        "Inference Speed (s/sample)": get_metric(
+            svm_metrics["svm_baseline"], "inference_speed_s_per_sample"
+        ),
+        "Num Features": svm_metrics["svm_baseline"]["num_features"]
+    },
+    {
+        "Model": "SVM + PCA",
+        "Accuracy": svm_metrics["svm_pca"]["accuracy"],
+        "Precision (macro)": svm_metrics["svm_pca"]["precision_macro"],
+        "Recall (macro)": svm_metrics["svm_pca"]["recall_macro"],
+        "F1-score (macro)": svm_metrics["svm_pca"]["f1_macro"],
+        "ROC-AUC (OvR)": svm_metrics["svm_pca"]["roc_auc_ovr"],
+        "Training Time (s)": get_metric(svm_metrics["svm_pca"], "training_time_seconds"),
+        "Inference Speed (s/sample)": get_metric(
+            svm_metrics["svm_pca"], "inference_speed_s_per_sample"
+        ),
+        "Num Features": svm_metrics["svm_pca"]["num_features"]
+    },
+    {
+        "Model": "Baseline CNN",
+        "Accuracy": cnn_baseline["accuracy"],
+        "Precision (macro)": cnn_baseline["precision_macro"],
+        "Recall (macro)": cnn_baseline["recall_macro"],
+        "F1-score (macro)": cnn_baseline["f1_macro"],
+        "ROC-AUC (OvR)": cnn_baseline["roc_auc_ovr"],
+        "Training Time (s)": get_metric(cnn_baseline, "training_time_seconds"),
+        "Inference Speed (s/sample)": cnn_baseline["inference_speed_s_per_sample"],
+        #"Num Features": cnn_baseline["num_features"]
+    },
+    {
+        "Model": "Complex CNN (Best CNN)",
+        "Accuracy": cnn_complex["accuracy"],
+        "Precision (macro)": cnn_complex["precision_macro"],
+        "Recall (macro)": cnn_complex["recall_macro"],
+        "F1-score (macro)": cnn_complex["f1_macro"],
+        "ROC-AUC (OvR)": cnn_complex["roc_auc_ovr"],
+        "Training Time (s)": get_metric(cnn_complex, "training_time_seconds"),
+        "Inference Speed (s/sample)": cnn_complex["inference_speed_s_per_sample"],
+        "Num Features": cnn_complex["num_features"]
+    }
+])
+
+comparison_df = comparison_df.round(5)
+
+print("All Models Comparison")
+display(comparison_df)
+
+# ===============================
+# Best‑Model Gain Table (FIXED & SAFE)
+# ===============================
+
+# Set Model as index
+comparison_indexed = comparison_df.set_index("Model")
+
+# Select only numeric columns
+numeric_cols = comparison_indexed.select_dtypes(include="number")
+
+# Compute CNN − SVM gain (numeric metrics only)
+best_gain = (
+    numeric_cols.loc["Complex CNN (Best CNN)"]
+    - numeric_cols.loc["SVM + PCA"]
+)
+
+gain_df = pd.DataFrame({
+    "Metric": best_gain.index,
+    "CNN − SVM Gain": best_gain.values
+}).round(5)
+
+print("Best CNN vs Best SVM (Performance & Cost Gain)")
+display(gain_df)
+
+
+
+
+----------------------------------------
+--- Cell 115 (training_time_seconds) ---
+import json
+import os
+import pandas as pd
+
+# Load metrics
+svm_metrics = json.load(
+    open(SVM_METRICS_PATH)
+)
+
+cnn_baseline = json.load(
+    open(CNN_METRICS_PATH)
+)
+
+cnn_complex = json.load(
+    open(CNN_COMPLEX_METRICS_PATH)
+)
+
+# -------------------------------
+# getters for SVM times
+# -------------------------------
+baseline_svm_train_time = (
+    svm_metrics.get("svm_baseline", {}).get("training_time_seconds")
+    if svm_metrics.get("svm_baseline", {}).get("training_time_seconds") is not None
+    else globals().get("svm_baseline_train_time", None)
+)
+
+svm_pca_train_time = (
+    svm_metrics.get("svm_pca", {}).get("training_time_seconds")
+    if svm_metrics.get("svm_pca", {}).get("training_time_seconds") is not None
+    else globals().get("svm_train_time", None)
+)
+
+comparison_all_df = pd.DataFrame([
+    {
+        "Model": "Baseline SVM",
+        "Type": "SVM",
+        "Accuracy": svm_metrics["svm_baseline"]["accuracy"],
+        "Precision (macro)": svm_metrics["svm_baseline"]["precision_macro"],
+        "Recall (macro)": svm_metrics["svm_baseline"]["recall_macro"],
+        "F1-score (macro)": svm_metrics["svm_baseline"]["f1_macro"],
+        "ROC-AUC": svm_metrics["svm_baseline"].get("roc_auc_ovr", "N/A"),
+        "Training Time": format_time(baseline_svm_train_time),
+        "Inference Speed (s/sample)": format_time(
+            svm_metrics.get("svm_baseline", {}).get("inference_speed_s_per_sample")  # ✅ من JSON مباشرة
+        )
+    },
+    {
+        "Model": "SVM + PCA",
+        "Type": "SVM",
+        "Accuracy": svm_metrics["svm_pca"]["accuracy"],
+        "Precision (macro)": svm_metrics["svm_pca"]["precision_macro"],
+        "Recall (macro)": svm_metrics["svm_pca"]["recall_macro"],
+        "F1-score (macro)": svm_metrics["svm_pca"]["f1_macro"],
+        "ROC-AUC": svm_metrics["svm_pca"].get("roc_auc_ovr", "N/A"),
+        "Training Time": format_time(svm_pca_train_time),
+        "Inference Speed (s/sample)": format_time(
+            svm_metrics.get("svm_pca", {}).get("inference_speed_s_per_sample")  # ✅ من JSON مباشرة
+        )
+    },
+    {
+        "Model": "Baseline CNN",
+        "Type": "CNN",
+        "Accuracy": cnn_baseline["accuracy"],
+        "Precision (macro)": cnn_baseline["precision_macro"],
+        "Recall (macro)": cnn_baseline["recall_macro"],
+        "F1-score (macro)": cnn_baseline["f1_macro"],
+        "ROC-AUC": cnn_baseline.get("roc_auc_ovr", "N/A"),  # ✅ من JSON
+        "Training Time": format_time(
+            cnn_baseline.get("training_time_seconds")  # ✅ .get() بأمان
+        ),
+        "Inference Speed (s/sample)": format_time(
+            cnn_baseline.get("inference_speed_s_per_sample")
+        )
+    },
+    {
+        "Model": "Complex CNN",
+        "Type": "CNN",
+        "Accuracy": cnn_complex["accuracy"],
+        "Precision (macro)": cnn_complex["precision_macro"],
+        "Recall (macro)": cnn_complex["recall_macro"],
+        "F1-score (macro)": cnn_complex["f1_macro"],
+        "ROC-AUC": cnn_complex.get("roc_auc_ovr", "N/A"),
+        "Training Time": format_time(
+            cnn_complex.get("training_time_seconds")
+        ),
+        "Inference Speed (s/sample)": format_time(
+            cnn_complex.get("inference_speed_s_per_sample")
+        )
+    }
+])
+
+comparison_all_df
+----------------------------------------
